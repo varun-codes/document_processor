@@ -1,8 +1,8 @@
 """Command-line interface.
 
 Usage:
-    python -m document_engine data/sample_documents.json
-    python -m document_engine data/sample_documents.json --format json --output summary.json
+    python -m src sample_data/documents.json
+    python -m src sample_data/documents.json --format json --output summary.json
 
 Exit codes: 0 all records valid, 1 some records invalid, 2 input could not be loaded.
 """
@@ -49,8 +49,12 @@ def main(argv: list[str] | None = None) -> int:
         rendered = summary.to_text(show_records=not args.no_records)
 
     if args.output:
-        args.output.write_text(rendered + "\n", encoding="utf-8")
-        print(f"Summary written to {args.output}", file=sys.stderr)
+        try:
+            args.output.write_text(rendered + "\n", encoding="utf-8")
+            print(f"Summary written to {args.output}", file=sys.stderr)
+        except OSError as exc:
+            print(f"error: Could not write to {args.output}: {exc}", file=sys.stderr)
+            return EXIT_LOAD_ERROR
     else:
         print(rendered)
 
