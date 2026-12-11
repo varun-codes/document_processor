@@ -2,7 +2,9 @@ import unittest
 
 from src.models import DocumentType, Severity, ValidationIssue
 from src.validator import (
+    BUSINESS_RULES,
     COMMON_RULES,
+    STRUCTURAL_RULES,
     ValidationContext,
     Validator,
     check_document_type,
@@ -100,13 +102,26 @@ class CheckDocumentTypeTests(unittest.TestCase):
 
 
 class ValidatorTests(unittest.TestCase):
-    def test_defaults_to_common_rules(self):
-        self.assertEqual(Validator().rules, list(COMMON_RULES))
+    def test_defaults_to_business_rules(self):
+        self.assertEqual(Validator().rules, list(BUSINESS_RULES))
+
+    def test_structural_rules_always_run_first(self):
+        custom = lambda raw, ctx: []  # noqa: E731
+        validator = Validator(rules=[custom])
+        self.assertEqual(validator.all_rules, [*STRUCTURAL_RULES, custom])
 
     def test_rules_list_is_a_copy(self):
         validator = Validator()
         validator.add_rule(lambda raw, ctx: [])
-        self.assertEqual(len(COMMON_RULES), 3)
+        self.assertEqual(len(BUSINESS_RULES), 1)
+        self.assertEqual(len(Validator().rules), 1)
+
+    def test_structural_rules_are_not_duplicated(self):
+        validator = Validator(rules=COMMON_RULES)
+        validator.add_rule(check_required_fields)
+        self.assertEqual(validator.rules, list(BUSINESS_RULES))
+        result = validator.validate(make_raw(status=REMOVE), 0, ValidationContext())
+        self.assertEqual(codes(result.issues), ["MISSING_FIELD"])
 
     def test_valid_record_builds_document_record(self):
         result = Validator().validate(make_raw(), 3, ValidationContext())
@@ -151,12 +166,33 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(codes(result.issues), ["TMP_FILE"])
         self.assertFalse(result.is_valid)
 
-    def test_custom_rules_replace_defaults(self):
+    def test_custom_rules_replace_business_defaults(self):
         validator = Validator(rules=[])
-        result = validator.validate(make_raw(), 0, ValidationContext())
-        self.assertIsNotNone(result.record)
-        self.assertTrue(result.is_valid)
-        self.assertEqual(result.issues, [])
+        results = validator.validate_all([make_raw(), make_raw()])
+        self.assertEqual([r.issues for r in results], [[], []])  # no duplicate check
+        self.assertTrue(all(r.record is not None for r in results))
+
+    def test_empty_rules_still_enforce_required_fields(self):
+        # Regression: used to raise KeyError in DocumentRecord.from_dict.
+        result = Validator(rules=[]).validate({}, 0, ValidationContext())
+        self.assertFalse(result.is_valid)
+        self.assertIsNone(result.record)
+        self.assertEqual(codes(result.issues), ["MISSING_FIELD"] * 5)
+
+    def test_empty_rules_still_enforce_document_type(self):
+        # Regression: used to raise ValueError in DocumentType(...).
+        result = Validator(rules=[]).validate(make_raw(document_type="PAYSLIP"), 0, ValidationContext())
+        self.assertFalse(result.is_valid)
+        self.assertIsNone(result.record)
+        self.assertEqual(codes(result.issues), ["UNKNOWN_DOCUMENT_TYPE"])
+
+    def test_custom_rule_errors_block_record(self):
+        def always_fail(raw, ctx):
+            yield ValidationIssue("NOPE", "rejected")
+
+        result = Validator(rules=[always_fail]).validate(make_raw(), 0, ValidationContext())
+        self.assertEqual(codes(result.issues), ["NOPE"])
+        self.assertIsNone(result.record)
 
     def test_validate_all_indexes_and_shares_context(self):
         records = [make_raw(), make_raw(), "bad"]

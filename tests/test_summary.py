@@ -95,6 +95,15 @@ class ToDictTests(unittest.TestCase):
         self.assertEqual(data["error_counts"], {"UNKNOWN_DOCUMENT_TYPE": 1})
         self.assertEqual(data["warning_counts"], {"DUPLICATE_ID": 1})
 
+    def test_breakdowns_are_included(self):
+        data = self.summary.to_dict()
+        self.assertEqual(data["by_document_type"], {
+            "BANK_STATEMENT": {"total": 2, "valid": 2, "invalid": 0},
+            "X": {"total": 1, "valid": 0, "invalid": 1},
+        })
+        self.assertEqual(data["by_document_category"], {"FINANCIAL": {"total": 3, "valid": 2, "invalid": 1}})
+        self.assertEqual(data["by_document_status"], {"PROCESSED": {"total": 3, "valid": 2, "invalid": 1}})
+
     def test_records_only_include_flagged_results(self):
         records = self.summary.to_dict()["records"]
         self.assertEqual([r["index"] for r in records], [1, 2])

@@ -90,6 +90,8 @@ class ProcessRecordsTests(unittest.TestCase):
         summary = process_records(["bad"], validator=Validator(rules=[]))
         # NOT_AN_OBJECT is built into validate(), not a rule, so it still fires.
         self.assertEqual(summary.invalid_records, 1)
+        summary = process_records([{}], validator=Validator(rules=[]))
+        self.assertEqual(dict(summary.error_counts), {"MISSING_FIELD": 5})  # structural rules kept
         summary = process_records([make_raw(), make_raw()], validator=Validator(rules=[]))
         self.assertEqual(summary.valid_records, 2)
         self.assertEqual(dict(summary.warning_counts), {})  # duplicate rule not installed

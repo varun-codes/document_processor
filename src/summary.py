@@ -94,6 +94,9 @@ class ProcessingSummary:
             "duration_seconds": round(self.duration_seconds, 4),
             "error_counts": dict(self.error_counts.most_common()),
             "warning_counts": dict(self.warning_counts.most_common()),
+            "by_document_type": {k: v.to_dict() for k, v in self.by_document_type.items()},
+            "by_document_category": {k: v.to_dict() for k, v in self.by_document_category.items()},
+            "by_document_status": {k: v.to_dict() for k, v in self.by_document_status.items()},
         }
         if include_records:
             data["records"] = [r.to_dict() for r in self.results if r.issues]

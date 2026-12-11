@@ -1,13 +1,17 @@
 """Rule-based validation of raw document metadata records.
 
-The validator is a list of rules. A rule is any callable taking
-``(raw_record, context)`` and returning an iterable of ``ValidationIssue``.
-New checks can be added without touching existing ones:
+A rule is any callable taking ``(raw_record, context)`` and returning an
+iterable of ``ValidationIssue``. Rules come in two groups:
+
+* Structural rules (``STRUCTURAL_RULES``) enforce the data contract that
+  ``DocumentRecord`` relies on: required fields and a known document type.
+  They always run first and cannot be removed, so custom rules can never let
+  a malformed record through to ``DocumentRecord.from_dict``.
+* Business rules (``Validator.rules``, ``BUSINESS_RULES`` by default) are
+  configurable. New checks can be added without touching existing ones:
 
     validator = Validator()
     validator.add_rule(my_rule)
-    # or, for one document type only:
-    validator.add_type_rule(DocumentType.BANK_STATEMENT, my_rule)
 """
 
 from __future__ import annotations
@@ -62,7 +66,7 @@ def _parse_date(value: Any) -> date | None:
 
 
 # --------------------------------------------------------------------------
-# Common rules (apply to every record)
+# Built-in rules (apply to every record)
 # --------------------------------------------------------------------------
 
 REQUIRED_STRING_FIELDS = ("document_id", "document_type", "category", "file_name", "status")
@@ -96,23 +100,43 @@ def check_document_type(raw: dict[str, Any], ctx: ValidationContext) -> Iterable
         )
 
 
-COMMON_RULES: tuple[Rule, ...] = (
+# Always run, before any business rule; together they guarantee that a record
+# with no errors can be turned into a DocumentRecord.
+STRUCTURAL_RULES: tuple[Rule, ...] = (
     check_required_fields,
-    check_duplicate_id,
     check_document_type,
 )
 
+# Default, replaceable rules.
+BUSINESS_RULES: tuple[Rule, ...] = (
+    check_duplicate_id,
+)
+
+# Every built-in rule. Kept for backward compatibility: passing it as ``rules``
+# is equivalent to the default, since structural rules are never run twice.
+COMMON_RULES: tuple[Rule, ...] = STRUCTURAL_RULES + BUSINESS_RULES
+
 
 class Validator:
+    """Runs the mandatory structural rules, then the configurable business rules."""
+
     def __init__(
         self,
-        rules: Iterable[Rule] = COMMON_RULES,
+        rules: Iterable[Rule] = BUSINESS_RULES,
     ) -> None:
-        self.rules: list[Rule] = list(rules)
-
+        self.rules: list[Rule] = []
+        for rule in rules:
+            self.add_rule(rule)
 
     def add_rule(self, rule: Rule) -> None:
-        self.rules.append(rule)
+        """Add a business rule. Structural rules already run and are ignored here."""
+        if rule not in STRUCTURAL_RULES:
+            self.rules.append(rule)
+
+    @property
+    def all_rules(self) -> list[Rule]:
+        """The rules in the order they run: structural first, then business."""
+        return [*STRUCTURAL_RULES, *self.rules]
 
 
     def validate(self, raw: Any, index: int, ctx: ValidationContext) -> ValidationResult:
@@ -132,7 +156,7 @@ class Validator:
         doc_status = raw.get("status") if isinstance(raw.get("status"), str) else None
         result = ValidationResult(index=index, document_id=doc_id, document_type=doc_type, document_category=doc_category, document_status=doc_status)
 
-        for rule in self.rules:
+        for rule in self.all_rules:
             result.issues.extend(rule(raw, ctx))
 
         if result.is_valid:
