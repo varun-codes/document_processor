@@ -1,0 +1,23 @@
+[
+  {
+    "document_id": "DOC001",
+    "document_type": "BANK_STATEMENT",
+    "category": "FINANCIAL",
+    "file_name": "statement_001.pdf",
+    "status": "PROCESSED"
+  },
+  {
+    "document_id": "DOC002",
+    "document_type": "LOAN_APPLICATION",
+    "category": "LENDING",
+    "file_name": "loan_002.pdf",
+    "status": "PENDING"
+  },
+  {
+    "document_id": "DOC001",
+    "document_type": "BANK_STATEMENT",
+    "category": "FINANCIAL",
+    "file_name": "statement_duplicate.pdf",
+    "status": "PROCESSED"
+  }
+]
